@@ -1,0 +1,94 @@
+name: Build and test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.os }} / ${{ matrix.config }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+        config: [Debug, Release]
+
+    env:
+      GEOGRAM_DIR: ${{ github.workspace }}/geogram
+
+    steps:
+      - name: Check out SH-cross-frame
+        uses: actions/checkout@v6
+        with:
+          path: SH-cross-frame
+          persist-credentials: false
+
+      - name: Check out Geolio
+        uses: actions/checkout@v6
+        with:
+          repository: Canjia-Huang/geolio
+          ref: a6efb3b4632a8edae99ed6cf8ad86b255e47b0d3
+          path: geolio
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check out Geogram
+        uses: actions/checkout@v6
+        with:
+          repository: BrunoLevy/geogram
+          ref: 3ab7150840a5606649e8ec5b0b3993117222bce4
+          path: geogram
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libeigen3-dev libtbb-dev libgl1-mesa-dev \
+            libx11-dev libxcb1-dev libxau-dev libxdmcp-dev libxi-dev libxcursor-dev \
+            libxinerama-dev libxrandr-dev libwayland-dev libxkbcommon-dev
+
+      - name: Install Eigen on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install eigen
+          echo "Eigen3_DIR=$(brew --prefix eigen)/share/eigen3/cmake" >> "$GITHUB_ENV"
+
+      - name: Install Eigen on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install eigen3:x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "Eigen3_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/share/eigen3" >> $env:GITHUB_ENV
+
+      # Geolio looks for Geogram's dynamic Release libraries on both Unix platforms.
+      - name: Build Geogram on macOS and Linux
+        if: runner.os != 'Windows'
+        working-directory: geogram
+        run: |
+          ./configure.sh
+          cmake --build build/${{ runner.os == 'macOS' && 'Darwin-clang' || 'Linux64-gcc' }}-dynamic-Release --target geogram_gfx --parallel 3
+
+      - name: Build Geogram on Windows
+        if: runner.os == 'Windows'
+        working-directory: geogram
+        shell: pwsh
+        run: |
+          cmake -S . -B build/Windows -DVORPALINE_PLATFORM:STRING=Win-vs-dynamic-generic
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/Windows --config ${{ matrix.config }} --target geogram_gfx --parallel 3
+
+      - name: Configure SH-cross-frame
+        run: cmake -S SH-cross-frame -B build -DCMAKE_BUILD_TYPE=${{ matrix.config }} -DBUILD_TESTING=ON
+
+      - name: Build SH-cross-frame
+        run: cmake --build build --config ${{ matrix.config }} --parallel 3
+
+      - name: Run tests
+        run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure --no-tests=error

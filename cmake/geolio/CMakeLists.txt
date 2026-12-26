@@ -1,0 +1,16 @@
+# Build Geolio without its standalone applications.
+project(Geolio LANGUAGES CXX)
+if(NOT EXISTS "${GEOLIO_DIR}/src/geolio/CMakeLists.txt")
+    message(FATAL_ERROR "Set -DGEOLIO_DIR=/path/to/geolio to a Geolio source checkout")
+endif()
+
+set(GEOGRAM_DIR "$ENV{GEOGRAM_DIR}" CACHE PATH "Geogram source tree used by Geolio")
+if(WIN32)
+    add_compile_options(/utf-8)
+    set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
+list(PREPEND CMAKE_MODULE_PATH "${GEOLIO_DIR}/cmake")
+include(LoggingHelper)
+include(MyAddLibrary)
+add_subdirectory("${GEOLIO_DIR}/third_party" third_party)
+add_subdirectory("${GEOLIO_DIR}/src/geolio" library)

@@ -1,102 +1,75 @@
 # SH-cross-frame
 
-<img src="./teaser-figure.png">
+Compute a boundary-aligned 3D cross-frame field on a tetrahedral mesh or a closed surface. This CLI uses [Geolio](https://github.com/Canjia-Huang/geolio) for spherical harmonics (SH) solvers and FRA export, and Geogram for mesh I/O and tetrahedralization.
 
-This repo is a refactoring of the unofficial source code for the paper "[Boundary aligned smooth 3D cross-frame field](https://doi.org/10.1145/2070781.2024177)" as implemented by [Kenshi Takayama](https://kenshi84.github.io) [[code]](http://dl.acm.org/citation.cfm?id=2024177), with the goal of making it easier to configure and use. 
+**Migrating from the standalone version?** The [original-author branch](https://github.com/Canjia-Huang/SH-cross-frame/tree/original-author) preserves the implementation from `5999bd7`, based on Kenshi Takayama's unofficial code. It writes one frame per **vertex**. On `main`, all methods write one frame per **tetrahedron**. Use the matching mesh's cell order when loading the result.
 
-If you have any questions about the implementation, you can refer to the official [[code]](http://www.cad.zju.edu.cn/home/hj/11/SH-cross-frame-1607-JiongCHEN.7z) (written in Fortran and Maxima) provided by the author, [Jin Huang](http://www.cad.zju.edu.cn/home/hj/index.xml).
+![Illustration from the archived implementation](.assets/teaser-figure.png)
 
-If you use this code, you may need to cite the paper:
+## Build and test
 
-```
-@article{10.1145/2070781.2024177,
-    author = {Huang, Jin and Tong, Yiying and Wei, Hongyu and Bao, Hujun},
-    title = {Boundary aligned smooth 3D cross-frame field},
-    year = {2011},
-    issue_date = {December 2011},
-    publisher = {Association for Computing Machinery},
-    address = {New York, NY, USA},
-    volume = {30},
-    number = {6},
-    issn = {0730-0301},
-    url = {https://doi.org/10.1145/2070781.2024177},
-    doi = {10.1145/2070781.2024177},
-    journal = {ACM Trans. Graph.},
-    month = dec,
-    pages = {1–8},
-    numpages = {8},
-    keywords = {N-RoSy frame field, hexahedral, spherical harmonics}
-}
+Use CMake 3.30+, a C++20 compiler, Eigen, and a [Geogram](https://github.com/BrunoLevy/geogram) checkout built with tetrahedralization support. Follow [Geolio's build instructions](https://github.com/Canjia-Huang/geolio#readme) for platform dependencies and Geogram. Set `GEOGRAM_DIR` to the Geogram source root.
+
+From this repository, with Geogram already built, run the following commands. Skip the clone if you already have a current Geolio checkout with its submodules.
+
+```sh
+git clone --recursive https://github.com/Canjia-Huang/geolio.git ../geolio
+export GEOGRAM_DIR=/path/to/geogram
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+./build/bin/SHCrossFrame_CLI --help
 ```
 
-# :bulb: What did I do?
+CMake defaults to `../geolio`. Pass `-DGEOLIO_DIR=/path/to/geolio` to use another checkout. The CLI links to `Geolio::geolio`. The [manual CI workflow](.github/workflows/ci.yml) pins Geolio `a6efb3b` and Geogram `3ab7150`. For multi-configuration generators, select Release with `--config Release` when building and `-C Release` when testing. The executable is then in `build/bin/Release`.
 
-- [x] refactor CMake configuration
-- [x] add command line application
-- [ ] make `FRAME3D_FIXED_BOUNDARY` macro optional
-- [ ] make deps lighter
-    - [ ] remove tetgen deps (already included in geogram)
+## Examples
 
-# :link: Requirements / dependencies
+Run the default solver on two tetrahedra, then try the other methods.
 
-- [ALGLIB](https://www.alglib.net) (already included)
-- [CLI11](https://github.com/CLIUtils/CLI11?tab=readme-ov-file#install) (already included)
-- [CoMISo](https://www.graphics.rwth-aachen.de/software/comiso/) (already included)
-- [Geogram](https://github.com/BrunoLevy/geogram/wiki)
-- [libigl](https://libigl.github.io) (already included)
-- [OpenVolumeMesh](https://www.graphics.rwth-aachen.de/software/openvolumemesh/) (already included)
-- [spdlog](https://github.com/gabime/spdlog) (already included)
-- [tetgen](https://www.wias-berlin.de/software/tetgen/1.5/index.html) (already included)
-
-# :checkered_flag: Getting started
-
-```
-git clone https://github.com/Canjia-Huang/SH-cross-frame.git
+```sh
+./build/bin/SHCrossFrame_CLI -i data/bipyramid.mesh -o build/face.fra -v
+./build/bin/SHCrossFrame_CLI -i data/s07u_notch.mesh --method cell -m 3 -o build/notch.fra
+./build/bin/SHCrossFrame_CLI -i data/bipyramid.mesh --method algohex --dihedral-angle 60 -o build/aha.fra
 ```
 
-# :hammer: Build
+For a closed surface, Geogram triangulates polygons as needed and fills the interior with tetrahedra. This quick example limits optimization to three iterations. Omit `-m 3` for the full iteration budget.
 
-```
-mkdir build
-cd build
-cmake ..
-make
+```sh
+./build/bin/SHCrossFrame_CLI -i data/sculpture.obj -o build/sculpture.fra -m 3 -v
 ```
 
-# :computer: Usage
+Keep `build/sculpture_tet.mesh` alongside `build/sculpture.fra`. Open `build/sculpture_fra_vis.geogram` in Vorpaview to see an oriented cube at each cell center. Opposite cube faces share the same `frame_axis` attribute.
 
-After successful compilation, the executable `SHCrossFrame_CLI` will be in the `build/bin` directory. To use it:
+## Options
 
-```
-./SHCrossFrame_CLI [OPTIONS]
+| Option | Meaning |
+| --- | --- |
+| `-i, --in-mesh` | Required. Consistently oriented tetrahedra or a closed polygon surface. |
+| `-o, --out-fra` | Output path, defaulting to `<input stem>.fra` in the working directory. |
+| `--method` | `face` (default), `cell`, or `algohex`. |
+| `-m, --max-iterations` | Default 1000 for face/cell and 500 for AlgoHex. Zero returns the projected initialization. |
+| `--initial-weight` | Positive initialization weight for face/cell, default 0.01. |
+| `-w, --alignment-weight` | Nonnegative boundary weight for face/cell, default 1000. |
+| `--penalty` | Positive AlgoHex constraint penalty, default 100. |
+| `--dihedral-angle` | AlgoHex sharp edge threshold in degrees, from 0 to 180, default 70. |
+| `-v, --visualize` | Write `<output stem>_fra_vis.geogram` next to the FRA file. |
 
+## FRA layout
 
-OPTIONS:
-  -h,     --help              Print this help message and exit 
-  -i TEXT:FILE REQUIRED       input triangle/tetrahedral mesh path (if the input is a triangle 
-                              mesh, will be tetrahedralization by tetgen, and save to 
-                              `output_path`+`_tet.mesh`) 
-  -o TEXT                     output per vertex frame field file (.fra) path 
-  -w FLOAT                    boundary weight (default: 200) 
-  -v                          output visualization file (.geogram)
-```
+Geolio writes the following header, where N is the tetrahedron count, followed by N rows of three XYZ axes each.
 
-After a successful run, a `.fra` frame field file will be generated. The format is as follows: 
-
-```
+```text
 FRA 1
-nb_vertices 3 4
-vertex0-vector0.x vertex0-vector0.y vertex0-vector0.z
-vertex0-vector1.x vertex0-vector1.y vertex0-vector1.z
-vertex0-vector2.x vertex0-vector2.y vertex0-vector2.z
-vertex1-vector0.x vertex1-vector0.y vertex1-vector0.z
+N 3 4
+ux uy uz vx vy vz wx wy wz
 ...
 ```
 
-Under the `-v` option, a `.geogram` visualization file will also be created, which can be opened with [Vorpaview](https://github.com/BrunoLevy/geogram/wiki/Vorpaview) (the visualization software from the Geogram library).
+Axis signs and permutations can differ between equivalent frames. The values are frame vectors, not SH coefficients.
 
-## Example
+## Methods and references
 
-```
-./SHCrossFrame_CLI -i ../../data/sculpture.obj -v
-```
+- **face** uses shared face unknowns following Jin Huang, Yiying Tong, Hongyu Wei and Hujun Bao, [Boundary Aligned Smooth 3D Cross-Frame Field](https://doi.org/10.1145/2024156.2024177), ACM TOG 30(6), 2011. Geolio projects the mean of each tetrahedron's four face values.
+- **cell** adapts the per-tetrahedron discretization of Jiong Chen's [3D Cross Field Generation](http://www.cad.zju.edu.cn/home/hj/11/SH-cross-frame-1607-JiongCHEN.7z) (2017).
+- **algohex** adapts [AlgoHex](https://github.com/cgg-bern/AlgoHex)'s vertex-based initialization and projects the average vertex harmonics in each cell. See Ray, Sokolov and Lévy, [Practical 3D Frame Field Generation](https://doi.org/10.1145/2980179.2982408), 2016. This mode omits subsequent meshability repair.
