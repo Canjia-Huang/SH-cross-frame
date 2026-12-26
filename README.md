@@ -1,5 +1,7 @@
 # SH-cross-frame
 
+[![Build and test](https://github.com/Canjia-Huang/SH-cross-frame/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Canjia-Huang/SH-cross-frame/actions/workflows/ci.yml)
+
 Compute a boundary-aligned 3D cross-frame field on a tetrahedral mesh or a closed surface. This CLI uses [Geolio](https://github.com/Canjia-Huang/geolio) for spherical harmonics (SH) solvers and FRA export, and Geogram for mesh I/O and tetrahedralization.
 
 **Migrating from the standalone version?** The [original-author branch](https://github.com/Canjia-Huang/SH-cross-frame/tree/original-author) preserves the implementation from `5999bd7`, based on Kenshi Takayama's unofficial code. It writes one frame per **vertex**. On `main`, all methods write one frame per **tetrahedron**. Use the matching mesh's cell order when loading the result.
