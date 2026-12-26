@@ -1,4 +1,6 @@
-# SH-cross-frame
+# SH-cross-frame (archived implementation)
+
+This branch preserves the standalone code from `5999bd7`, including the bundled dependencies and per-vertex FRA output. For the Geolio-based CLI and per-tetrahedron frames, see [main](https://github.com/Canjia-Huang/SH-cross-frame/tree/main).
 
 <img src="./teaser-figure.png">
 
@@ -51,7 +53,7 @@ If you use this code, you may need to cite the paper:
 # :checkered_flag: Getting started
 
 ```
-git clone https://github.com/Canjia-Huang/SH-cross-frame.git
+git clone --branch original-author https://github.com/Canjia-Huang/SH-cross-frame.git
 ```
 
 # :hammer: Build
